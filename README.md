@@ -28,6 +28,7 @@ your usual vanilla brightness setting.
 | 26.1.2 | Fabric, NeoForge, Forge |
 | 26.2 | Fabric, NeoForge, Forge |
 | 26.3 | Fabric, NeoForge, Forge |
+| 26.4 | Fabric, NeoForge, Forge |
 
 It is client-side only. Install it on the client, not on a dedicated server.
 Please follow the rules of every multiplayer server you join.
@@ -89,6 +90,7 @@ Build a target by specifying its Minecraft version and loader:
 ./gradlew :forge:build -Ptarget_mc_version=26.1.2
 ./gradlew :forge:build -Ptarget_mc_version=26.2
 ./gradlew :forge:build -Ptarget_mc_version=26.3
+./gradlew :forge:build -Ptarget_mc_version=26.4
 ```
 
 The JAR is written to `<loader>/<minecraft-version>/build/libs/`.

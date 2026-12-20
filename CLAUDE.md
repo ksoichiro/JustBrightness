@@ -1,6 +1,6 @@
 # Project: Just Brightness
 
-Minecraft client-side mod that toggles a fullbright-style gamma override. Multi-loader (Fabric, NeoForge, and Forge where available) targeting MC 1.16.5, 1.17.1, 1.18.2, 1.19.2, 1.20.1, 1.21.1, 1.21.3–1.21.11, and 26.1.2, 26.2, 26.3.
+Minecraft client-side mod that toggles a fullbright-style gamma override. Multi-loader (Fabric, NeoForge, and Forge where available) targeting MC 1.16.5, 1.17.1, 1.18.2, 1.19.2, 1.20.1, 1.21.1, 1.21.3–1.21.11, and 26.1.2, 26.2, 26.3, 26.4.
 
 ## Build
 
@@ -13,6 +13,11 @@ Initialize it after cloning:
 ```
 git submodule update --init
 ```
+
+Gradle 9.9+ and Fabric Loom 1.20+ (`fabric_loom_26_version`, needed because older Loom cannot
+parse the `-mojang` LWJGL version names used since MC 26.4) require the JVM running Gradle to be
+Java 25 or newer. Run `./gradlew` with `JAVA_HOME` pointing at a Java 25 JDK, even when building
+older MC versions (per-version compilation still uses each version's own toolchain).
 
 ### Commands
 
@@ -33,7 +38,7 @@ Build a specific platform for a target Minecraft version:
   own copy despite also being a "1.x" MC version — see the note below the API table
 - `fabric/{version}/`, `neoforge/{version}/` — Mod metadata; own Java entry point when base is incompatible
 - `forge/base/` — Shared Forge entry points, used only by `forge/1.21.11` and the 26.x line
-  (26.1.2/26.2/26.3) via `compileOnly project(':forge-base')`. **1.21.3 through 1.21.10 do NOT use
+  up to 26.3 (26.1.2/26.2/26.3) via `compileOnly project(':forge-base')`. **1.21.3 through 1.21.10 do NOT use
   this project** even though most of them also lack their own `src/main/java` — see "MC 1.21.3
   through 1.21.10" below for why `settings.gradle`'s inclusion rule can't just check for absent
   sources here.
@@ -41,7 +46,7 @@ Build a specific platform for a target Minecraft version:
   full entry-point sources, but for the 1.21.3–1.21.10 range this is misleading: those `forge/{version}/`
   directories are mostly empty, and the real sources come from a shared routing script — see below.
 - `forge/{version}/src/main/resources/pack.mcmeta` — **Forge-only requirement.** Forge treats a mod's resources as a vanilla resource pack and requires `pack.mcmeta`; without it Forge logs "failed to load a valid ResourcePackInfo" for the mod's resources and silently drops them, including lang files (so translation keys render raw, e.g. `key.category.justbrightness.justbrightness` in the settings screen). Fabric and NeoForge don't need this file — don't assume it's optional everywhere because it's absent from `fabric/`/`neoforge/`.
-  **Trap**: a plain `"pack_format": N` is only accepted by `PackFormat`'s codec (`net/minecraft/server/packs/metadata/pack/PackFormat.java`) when `N` is at or below the current game version's legacy-format cutoff (confirmed 64 for 1.21.11) — above that, Minecraft rejects the pack with "declares support for version newer than 64, but is missing mandatory fields min_format and max_format" (a real in-game error, not a build-time one, so a clean build proves nothing). JustCoordinates' own `pack.mcmeta` files use the plain `pack_format`-only form and are **untested by that project against this validation path** — don't copy them as-is for values this high. Use `min_format`/`max_format` instead (verified against Mojang's own `trade_rebalance` datapack `pack.mcmeta`, extracted from `client.jar`, which uses this exact form): `{"pack": {"description": "...", "min_format": N, "max_format": N}}` with `min_format == max_format == N` for a single supported format (1.21.11→75, 26.1.2→76, 26.2→88).
+  **Trap**: a plain `"pack_format": N` is only accepted by `PackFormat`'s codec (`net/minecraft/server/packs/metadata/pack/PackFormat.java`) when `N` is at or below the current game version's legacy-format cutoff (confirmed 64 for 1.21.11) — above that, Minecraft rejects the pack with "declares support for version newer than 64, but is missing mandatory fields min_format and max_format" (a real in-game error, not a build-time one, so a clean build proves nothing). JustCoordinates' own `pack.mcmeta` files use the plain `pack_format`-only form and are **untested by that project against this validation path** — don't copy them as-is for values this high. Use `min_format`/`max_format` instead (verified against Mojang's own `trade_rebalance` datapack `pack.mcmeta`, extracted from `client.jar`, which uses this exact form): `{"pack": {"description": "...", "min_format": N, "max_format": N}}` with `min_format == max_format == N` for a single supported format (1.21.11→75, 26.1.2→76, 26.2→88, 26.3→89, 26.4→104 = `SharedConstants.RESOURCE_PACK_FORMAT_MAJOR`).
   **Further trap**: `min_format`/`max_format` alone still wasn't enough for 1.21.11 — a mod's `pack.mcmeta` is validated *twice*, once as `PackType.CLIENT_RESOURCES` (legacy cutoff 64) and once as `PackType.SERVER_DATA` (legacy cutoff 81, a **different, higher** cutoff than the client one — confirmed via `PackFormat.lastPreMinorVersion(PackType)`), against the same file. With `min_format=max_format=75`: the CLIENT_RESOURCES check (75>64) requires `supported_formats` to be **absent** ("is deprecated ... remove it" if present), while the SERVER_DATA check (75≤81) requires `supported_formats` to be **present** (plus a `pack_format` field) — i.e. **the two checks want opposite things and no single file satisfies both**. Both errors are logged every run (confirmed via `./gradlew :forge:runClient`) but appear to be non-fatal — the game keeps running, worlds load — so this is currently left as a **known, unresolved cosmetic issue** rather than chased further; re-derive per-version behavior from `net/minecraft/server/packs/metadata/pack/PackFormat.java` in that version's decompiled vanilla sources rather than assuming these exact numbers carry over.
   As of 2026-09-20, only 1.21.11's `pack.mcmeta` has been confirmed in-game (via `runClient`) to hit this dual-validation conflict and needed `supported_formats` added; `26.1.2`/`26.2` currently ship `min_format`/`max_format` only (no `supported_formats`), **unconfirmed by an actual `runClient` run** — don't assume they're clean of this issue just because their build succeeded (a clean build proves nothing here, same as above).
 - `forge/{version}/build.gradle`'s `jar { manifest { attributes('MixinConfigs': ...) } }` **plus** `minecraft.runs.configureEach { args "--mixin.config=${mod_id}.mixins.json" }` — **both are required, for different reasons, confirmed against Forge's own `MinecraftForge/MDKExamples` repo (`mixins-only/fg7`, targets 1.21.11)**:
@@ -65,19 +70,25 @@ Because every 26.x version (and, for NeoForge only, 1.21.11 — see below) needs
 the shared entry points, these files exist in multiple locations and must be kept in sync by
 hand — there is no automated check:
 
-- `JustBrightnessFabric.java` / `JustBrightnessModMenu.java`: `fabric/base/src/main/java/com/justbrightness/fabric/` (shared by 1.21.1 and 1.21.11), `fabric/26.1.2/...`, `fabric/26.2/...`, `fabric/26.3/...` — **four locations**.
-- `JustBrightnessNeoForge.java` / `JustBrightnessNeoForgeClient.java`: `neoforge/base/src/main/java/com/justbrightness/neoforge/` (used only by 1.21.1), `neoforge/1.21.11/...`, `neoforge/26.1.2/...`, `neoforge/26.2/...`, `neoforge/26.3/...` — **five locations**.
+- `JustBrightnessFabric.java` / `JustBrightnessModMenu.java`: `fabric/base/src/main/java/com/justbrightness/fabric/` (shared by 1.21.1 and 1.21.11), `fabric/26.1.2/...`, `fabric/26.2/...`, `fabric/26.3/...`, `fabric/26.4/...` — **five locations**.
+- `JustBrightnessNeoForge.java` / `JustBrightnessNeoForgeClient.java`: `neoforge/base/src/main/java/com/justbrightness/neoforge/` (used only by 1.21.1), `neoforge/1.21.11/...`, `neoforge/26.1.2/...`, `neoforge/26.2/...`, `neoforge/26.3/...`, `neoforge/26.4/...` — **six locations**.
 
-`JustBrightnessModMenu.java` is byte-identical across all four Fabric locations.
-`JustBrightnessNeoForgeClient.java` is byte-identical across all five NeoForge locations.
-`JustBrightnessNeoForge.java`'s logic is identical across the four `getDist()`-using copies
-(1.21.11, 26.1.2, 26.2, 26.3), but 1.21.11's copy has a version-specific comment explaining why
+`JustBrightnessModMenu.java` is byte-identical across all five Fabric locations.
+`JustBrightnessNeoForgeClient.java` is byte-identical across all six NeoForge locations.
+`JustBrightnessNeoForge.java`'s logic is identical across the five `getDist()`-using copies
+(1.21.11, 26.1.2, 26.2, 26.3, 26.4), but 1.21.11's copy has a version-specific comment explaining why
 `getDist()` is needed there too (see below), so it isn't byte-identical to the 26.x copies — and
-all four differ from `base`'s `FMLEnvironment.dist`-using version. Any change to a `*/base/`
+all five differ from `base`'s `FMLEnvironment.dist`-using version. Any change to a `*/base/`
 entry point's registration/wiring logic must be mirrored into every non-base copy.
 
-Forge's `forge/base/` is depended on by `forge/1.21.11` and the 26.x line only (26.1.2/26.2/26.3
-byte-identical to each other and to `base`'s own copy). The 1.21.3–1.21.10 range is a separate
+Forge's `forge/base/` is depended on by `forge/1.21.11` and the 26.x line up to 26.3 only
+(26.1.2/26.2/26.3 byte-identical to each other and to `base`'s own copy). `forge/26.4` carries its
+own `JustBrightnessForge.java` / `JustBrightnessForgeClient.java` instead: Forge 67 (MC 26.4)
+removed the static `ModLoadingContext.get()` that `base` calls, so the 26.4 copy receives an
+`FMLJavaModLoadingContext` through the `@Mod` class constructor (Forge's `FMLModContainer` tries a
+one-arg constructor taking the context first, then falls back to no-arg — confirmed via `javap -c`
+on `javafmllanguage-26.4-67.0.8.jar`). Registration logic is otherwise identical to `base`, so any
+wiring change must be mirrored into `forge/26.4` too. The 1.21.3–1.21.10 range is a separate
 case entirely — see "MC 1.21.3 through 1.21.10" below — it doesn't carry its own entry-point
 copies at all; it borrows 1.21.1's, 1.21.6's, or 1.21.9's via a routing script, so there's nothing
 to manually sync there beyond keeping 1.21.1/1.21.6/1.21.9's own copies correct for whichever other
@@ -340,28 +351,29 @@ to its Architectury-Loom Forge module too.
 
 ### MC 26.x API differences
 
-All of 1.21.1 → 26.1.2/26.2/26.3 share the `net.fabricmc.fabric-loom`/`modImplementation`-less
+All of 1.21.1 → 26.1.2/26.2/26.3/26.4 share the `net.fabricmc.fabric-loom`/`modImplementation`-less
 build split, `FMLEnvironment.getDist()`, Fabric `KeyMappingHelper`, `LightmapRenderStateExtractor`,
 `Screen#extractRenderState`, and `KeyMapping.Category` changes below. But **26.x is not
 internally uniform** — `InputConstants` and `Minecraft#setScreen` each changed partway through
 the line, confirmed by diffing JustCoordinates' per-version source (a sibling project already
 covering these versions):
 
-| 1.21.1 | 26.1.2 | 26.2 | 26.3 |
-|--------|--------|------|------|
-| `LightTexture#updateLightTexture(float)` | `LightmapRenderStateExtractor#extract(LightmapRenderState, float)` | same as 26.1.2 | same as 26.1.2 |
-| `Screen#render(GuiGraphics, …)` | `Screen#extractRenderState(GuiGraphicsExtractor, …)` | same | same |
-| `Minecraft#setScreen` | `Minecraft#setScreen` (still present) | `Minecraft#setScreenAndShow` (removed) | `Minecraft#setScreenAndShow` |
-| `InputConstants.Type.KEYSYM` + GLFW key codes | `InputConstants.Type.KEYSYM` + GLFW key codes (unchanged) | same as 26.1.2 | `InputConstants.Type.KEYBOARD` + `InputConstants.KEY_*` (SDL) |
-| category string `key.categories.<modid>` | `KeyMapping.Category` → lang key `key.category.<ns>.<path>` | same | same |
-| Fabric `KeyBindingHelper` (keybinding.v1) | Fabric `KeyMappingHelper` (keymapping.v1) | same | same |
-| `FMLEnvironment.dist` | `FMLEnvironment.getDist()` | same | same |
-| Loom plugin `fabric-loom`, `modImplementation` | `net.fabricmc.fabric-loom`, plain `implementation` (no remap) | same | same |
+| 1.21.1 | 26.1.2 | 26.2 | 26.3 | 26.4 |
+|--------|--------|------|------|------|
+| `LightTexture#updateLightTexture(float)` | `LightmapRenderStateExtractor#extract(LightmapRenderState, float)` | same as 26.1.2 | same as 26.1.2 | same as 26.1.2 |
+| `Screen#render(GuiGraphics, …)` | `Screen#extractRenderState(GuiGraphicsExtractor, int, int, float)` | same | same | `Screen#extractRenderState(GuiGraphicsExtractor)` (mouse/partial-tick args dropped) |
+| `Minecraft#setScreen` | `Minecraft#setScreen` (still present) | `Minecraft#setScreenAndShow` (removed) | `Minecraft#setScreenAndShow` | same as 26.3 |
+| `InputConstants.Type.KEYSYM` + GLFW key codes | `InputConstants.Type.KEYSYM` + GLFW key codes (unchanged) | same as 26.1.2 | `InputConstants.Type.KEYBOARD` + `InputConstants.KEY_*` (SDL) | same as 26.3 |
+| category string `key.categories.<modid>` | `KeyMapping.Category` → lang key `key.category.<ns>.<path>` | same | same | same |
+| Fabric `KeyBindingHelper` (keybinding.v1) | Fabric `KeyMappingHelper` (keymapping.v1) | same | same | same |
+| `FMLEnvironment.dist` | `FMLEnvironment.getDist()` | same | same | same |
+| Forge `ModLoadingContext.get()` | same | same | same | removed — context injected via `@Mod` constructor |
+| Loom plugin `fabric-loom`, `modImplementation` | `net.fabricmc.fabric-loom`, plain `implementation` (no remap) | same | same | same (Loom 1.20+, see Prerequisites) |
 
 The `GammaOverrideMixin` ordinal for the redirected `OptionInstance.get()` call inside
 `LightmapRenderStateExtractor#extract` is the same (0=hideLightningFlash, 1=gamma,
-2=darknessEffectScale) across 26.1.2/26.2/26.3 — verified by decompiling each version's vanilla
-sources jar, not assumed (no equivalent in JustCoordinates to diff against, since it doesn't
+2=darknessEffectScale) across 26.1.2/26.2/26.3/26.4 — verified by decompiling each version's vanilla
+sources jar (26.4 also via `javap -c` on Loom's cached `minecraft-merged.jar`), not assumed (no equivalent in JustCoordinates to diff against, since it doesn't
 touch gamma).
 
 `Gui#setOverlayMessage` also moved during the 26.x line: it lives directly on `Gui` at 26.1.2
@@ -369,13 +381,12 @@ touch gamma).
 26.2 — `BrightnessController` must call the right one per version.
 
 **Trap**: `common/{version}/justbrightness.mixins.json`'s `compatibilityLevel` cannot just track
-`java_version` from `props/{version}.properties`. 26.1.2/26.2/26.3 all set `java_version=25`, but
+`java_version` from `props/{version}.properties`. 26.1.2/26.2/26.3/26.4 all set `java_version=25`, but
 Forge (unlike Fabric Loom / NeoForge's moddev, which apparently bundle a newer/patched Mixin
 build) pins the plain upstream `org.spongepowered:mixin:0.8.7`, whose `CompatibilityLevel` enum
 only goes up to `JAVA_21` — no `JAVA_25` entry exists at all. Declaring `"compatibilityLevel":
 "JAVA_25"` (copied from `java_version`, seemed like the obvious value) makes Forge fail at
 startup with `MixinInitialisationError: ... specifies compatibility level JAVA_25 which is not
-recognised`, while Fabric/NeoForge start up fine with the exact same file. `common/26.1.2` and
-`common/26.2` now declare `"JAVA_21"` instead (verified fine for Fabric/NeoForge too, and fixes
-the Forge crash) — `common/26.3` still has `forge/26.3` out of scope so it's untouched, but if
-Forge support is ever added there this same trap applies.
+recognised`, while Fabric/NeoForge start up fine with the exact same file. Every `common/26.x`
+directory declares `"JAVA_21"` instead (verified fine for Fabric/NeoForge too, and fixes the
+Forge crash) — keep it that way when adding the next 26.x version.
